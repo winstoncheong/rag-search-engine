@@ -35,14 +35,15 @@ def load_movies() -> list[dict]:
 
 
 def search_dataset(query: str) -> list[str]:
-    """Return titles whose title contains `query` (case-sensitive substring).
+    """Return titles whose title contains `query` (case-insensitive substring).
 
     Dataset is already ordered by ascending ID, so results preserve that
     order. Callers truncate to 5.
     """
     movies = load_movies()
+    q = query.lower()
     res: list[str] = []
     for obj in movies:
-        if query in obj.get("title", ""):
+        if q in obj.get("title", "").lower():
             res.append(obj["title"])
     return res

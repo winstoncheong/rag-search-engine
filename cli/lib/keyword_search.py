@@ -11,12 +11,13 @@ except ImportError:  # pragma: no cover
 def search_movies(query: str, limit: int = 5) -> list[dict]:
     """Return up to `limit` movies whose title contains `query`.
 
-    Case-sensitive substring match, preserving dataset order (ascending ID).
+    Case-insensitive substring match, preserving dataset order (ascending ID).
     """
     movies = load_movies()
+    q = query.lower()
     res: list[dict] = []
     for movie in movies:
-        if query in movie.get("title", ""):
+        if q in movie.get("title", "").lower():
             res.append(movie)
         if len(res) >= limit:
             break
