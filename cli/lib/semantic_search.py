@@ -1,5 +1,6 @@
 """Semantic search powered by a pre-trained embedding model."""
 
+import re
 from pathlib import Path
 
 import numpy as np
@@ -27,6 +28,25 @@ def chunk_text(text: str, chunk_size: int = 200, overlap: int = 0) -> list[str]:
     start = 0
     while start < len(words):
         chunks.append(" ".join(words[start : start + chunk_size]))
+        start += step
+    return chunks
+
+
+def semantic_chunk_text(
+    text: str, max_chunk_size: int = 4, overlap: int = 0
+) -> list[str]:
+    """Split text into sentence chunks of up to `max_chunk_size` sentences.
+
+    When `overlap` > 0, consecutive chunks share that many sentences.
+    """
+    sentences = re.split(r"(?<=[.!?])\s+", text)
+    step = max_chunk_size - overlap if overlap else max_chunk_size
+    if step < 1:
+        raise ValueError("overlap must be smaller than max_chunk_size")
+    chunks: list[str] = []
+    start = 0
+    while start < len(sentences):
+        chunks.append(" ".join(sentences[start : start + max_chunk_size]))
         start += step
     return chunks
 

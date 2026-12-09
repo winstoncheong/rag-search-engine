@@ -7,6 +7,7 @@ try:
         chunk_text,
         embed_query_text,
         embed_text,
+        semantic_chunk_text,
         semantic_search,
         verify_embeddings,
         verify_model,
@@ -18,6 +19,7 @@ except ImportError:
         chunk_text,
         embed_query_text,
         embed_text,
+        semantic_chunk_text,
         semantic_search,
         verify_embeddings,
         verify_model,
@@ -60,6 +62,17 @@ def main() -> None:
         "--overlap", type=int, default=0, help="Words shared between chunks"
     )
 
+    semantic_parser = subparsers.add_parser(
+        "semantic-chunk", help="Split text into sentence chunks"
+    )
+    semantic_parser.add_argument("text", type=str, help="Text to chunk")
+    semantic_parser.add_argument(
+        "--max-chunk-size", type=int, default=4, help="Sentences per chunk"
+    )
+    semantic_parser.add_argument(
+        "--overlap", type=int, default=0, help="Sentences shared between chunks"
+    )
+
     args = parser.parse_args()
 
     match args.command:
@@ -81,6 +94,12 @@ def main() -> None:
         case "chunk":
             chunks = chunk_text(args.text, args.chunk_size, args.overlap)
             print(f"Chunking {len(args.text)} characters")
+            for i, c in enumerate(chunks, start=1):
+                print(f"{i}. {c}")
+
+        case "semantic-chunk":
+            chunks = semantic_chunk_text(args.text, args.max_chunk_size, args.overlap)
+            print(f"Semantically chunking {len(args.text)} characters")
             for i, c in enumerate(chunks, start=1):
                 print(f"{i}. {c}")
 
