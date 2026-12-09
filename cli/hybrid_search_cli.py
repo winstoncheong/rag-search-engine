@@ -4,7 +4,7 @@ try:
     # Script mode (`uv run cli/hybrid_search_cli.py ...`):
     # sys.path[0] is cli/, so `lib` == cli/lib. Canonical location.
     from lib.hybrid_search import HybridSearch, normalize_scores
-    from lib.llm import correct_spelling, get_llm_client
+    from lib.llm import correct_spelling, get_llm_client, rewrite_query
     from lib.search_utils import load_movies
 except ImportError:
     # Module mode (`python -m cli.hybrid_search_cli ...`):
@@ -16,6 +16,7 @@ except ImportError:
     from cli.lib.llm import (  # type: ignore[no-redef]
         correct_spelling,
         get_llm_client,
+        rewrite_query,
     )
     from cli.lib.search_utils import load_movies  # type: ignore[no-redef]
 
@@ -57,7 +58,7 @@ def main() -> None:
     rrf_parser.add_argument(
         "--enhance",
         type=str,
-        choices=["spell"],
+        choices=["spell", "rewrite"],
         help="Query enhancement method",
     )
 
@@ -82,9 +83,13 @@ def main() -> None:
 
         case "rrf-search":
             query = args.query
-            if args.enhance == "spell":
-                enhanced = correct_spelling(get_llm_client(), query) or query
-                print(f"Enhanced query (spell): '{query}' -> '{enhanced}'\n")
+            if args.enhance in ("spell", "rewrite"):
+                client = get_llm_client()
+                if args.enhance == "spell":
+                    enhanced = correct_spelling(client, query) or query
+                else:
+                    enhanced = rewrite_query(client, query) or query
+                print(f"Enhanced query ({args.enhance}): '{query}' -> '{enhanced}'\n")
                 query = enhanced
             search = HybridSearch(load_movies())
             results = search.rrf_search(query, args.k, args.limit)

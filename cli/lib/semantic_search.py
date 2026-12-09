@@ -295,14 +295,20 @@ class ChunkedSemanticSearch(SemanticSearch):
                 "Call `load_or_create_chunk_embeddings` first."
             )
         query_embedding = self.generate_embedding(query)
+        norms = np.linalg.norm(self.chunk_embeddings, axis=1)
+        query_norm = float(np.linalg.norm(query_embedding))
+        with np.errstate(invalid="ignore", divide="ignore"):
+            sims = (self.chunk_embeddings @ query_embedding) / (
+                norms * query_norm
+            )
+        sims = np.nan_to_num(sims, nan=0.0, posinf=0.0, neginf=0.0)
         chunk_scores: list[dict] = []
-        for i, chunk_embedding in enumerate(self.chunk_embeddings):
-            meta = self.chunk_metadata[i]
+        for i, meta in enumerate(self.chunk_metadata):
             chunk_scores.append(
                 {
                     "chunk_idx": meta["chunk_idx"],
                     "movie_idx": meta["movie_idx"],
-                    "score": cosine_similarity(query_embedding, chunk_embedding),
+                    "score": float(sims[i]),
                 }
             )
         best: dict[int, dict] = {}
