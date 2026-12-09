@@ -9,11 +9,11 @@ from pathlib import Path
 try:
     # Works both as `lib.keyword_search` (script mode: cli/ on sys.path)
     # and as `cli.lib.keyword_search` (module mode: root on sys.path).
-    from .constants import BM25_K1
+    from .constants import BM25_B, BM25_K1
     from .search_utils import load_movies
     from .text_processing import process_text, tokenize_term
 except ImportError:  # pragma: no cover
-    from cli.lib.constants import BM25_K1  # type: ignore[no-redef]
+    from cli.lib.constants import BM25_B, BM25_K1  # type: ignore[no-redef]
     from cli.lib.search_utils import load_movies  # type: ignore[no-redef]
     from cli.lib.text_processing import process_text, tokenize_term  # type: ignore[no-redef]
 
@@ -25,12 +25,20 @@ class InvertedIndex:
         self.index: defaultdict[str, set[int]] = defaultdict(set)
         self.docmap: dict[int, dict] = {}
         self.term_frequencies: defaultdict[int, Counter[str]] = defaultdict(Counter)
+        self.doc_lengths: dict[int, int] = {}
 
     def __add_document(self, doc_id: int, text: str) -> None:
         tokens = process_text(text)
+        self.doc_lengths[doc_id] = len(tokens)
         for token in tokens:
             self.index[token].add(doc_id)
             self.term_frequencies[doc_id][token] += 1
+
+    def __get_avg_doc_length(self) -> float:
+        """Return mean document length, or 0.0 when the index is empty."""
+        if not self.doc_lengths:
+            return 0.0
+        return sum(self.doc_lengths.values()) / len(self.doc_lengths)
 
     def get_documents(self, term: str) -> list[int]:
         """Return sorted doc IDs containing the preprocessed token `term`."""
@@ -43,10 +51,16 @@ class InvertedIndex:
             return 0
         return counter.get(term, 0)
 
-    def get_bm25_tf(self, doc_id: int, term: str, k1: float = BM25_K1) -> float:
-        """Return saturated term frequency: (tf * (k1+1)) / (tf + k1)."""
+    def get_bm25_tf(
+        self, doc_id: int, term: str, k1: float = BM25_K1, b: float = BM25_B
+    ) -> float:
+        """Return term frequency with BM25 saturation and length normalization."""
         tf = self.get_tf(doc_id, term)
-        return (tf * (k1 + 1)) / (tf + k1)
+        avg_len = self.__get_avg_doc_length()
+        length_norm = (
+            1 - b + b * (self.doc_lengths[doc_id] / avg_len) if avg_len else 1.0
+        )
+        return (tf * (k1 + 1)) / (tf + k1 * length_norm)
 
     def get_idf(self, term: str) -> float:
         """Return inverse document frequency for a preprocessed token."""
@@ -69,13 +83,15 @@ class InvertedIndex:
         return self.get_tf(doc_id, term) * self.get_idf(term)
 
     def load(self) -> None:
-        """Load the index, docmap, and term frequencies from disk."""
+        """Load all cached index artifacts from disk."""
         with open(Path("cache/index.pkl"), "rb") as f:
             self.index = pickle.load(f)
         with open(Path("cache/docmap.pkl"), "rb") as f:
             self.docmap = pickle.load(f)
         with open(Path("cache/term_frequencies.pkl"), "rb") as f:
             self.term_frequencies = pickle.load(f)
+        with open(Path("cache/doc_lengths.pkl"), "rb") as f:
+            self.doc_lengths = pickle.load(f)
 
     def build(self) -> None:
         """Index every movie's title + description, keyed by movie id."""
@@ -85,7 +101,7 @@ class InvertedIndex:
             self.__add_document(doc_id, f"{movie['title']} {movie['description']}")
 
     def save(self) -> None:
-        """Pickle the index, docmap, and term frequencies into cache/."""
+        """Pickle all index artifacts into cache/ (creating it if needed)."""
         cache_dir = Path("cache")
         cache_dir.mkdir(exist_ok=True)
         with open(cache_dir / "index.pkl", "wb") as f:
@@ -94,6 +110,8 @@ class InvertedIndex:
             pickle.dump(self.docmap, f)
         with open(cache_dir / "term_frequencies.pkl", "wb") as f:
             pickle.dump(self.term_frequencies, f)
+        with open(cache_dir / "doc_lengths.pkl", "wb") as f:
+            pickle.dump(self.doc_lengths, f)
 
 
 def load_index() -> InvertedIndex:
@@ -131,9 +149,11 @@ def bm25_idf_command(term: str) -> float:
     return load_index().get_bm25_idf(tokenize_term(term))
 
 
-def bm25_tf_command(doc_id: int, term: str, k1: float = BM25_K1) -> float:
-    """Return the saturated BM25 term frequency of `term` in document `doc_id`."""
-    return load_index().get_bm25_tf(doc_id, tokenize_term(term), k1)
+def bm25_tf_command(
+    doc_id: int, term: str, k1: float = BM25_K1, b: float = BM25_B
+) -> float:
+    """Return the normalized BM25 TF of `term` in document `doc_id`."""
+    return load_index().get_bm25_tf(doc_id, tokenize_term(term), k1, b)
 
 
 def tfidf_command(doc_id: int, term: str) -> None:

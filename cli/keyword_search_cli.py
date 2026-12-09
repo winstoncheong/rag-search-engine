@@ -3,7 +3,7 @@ import argparse
 try:
     # Script mode (`uv run cli/keyword_search_cli.py ...`):
     # sys.path[0] is cli/, so `lib` == cli/lib. Canonical location.
-    from lib.constants import BM25_K1
+    from lib.constants import BM25_B, BM25_K1
     from lib.keyword_search import (
         bm25_idf_command,
         bm25_tf_command,
@@ -18,7 +18,7 @@ except ImportError:
     # sys.path[0] is the project root, so `cli.lib` is the package.
     # Same module, different importable name depending on sys.path —
     # not a compat shim, just how script-vs-module execution works.
-    from cli.lib.constants import BM25_K1
+    from cli.lib.constants import BM25_B, BM25_K1
     from cli.lib.keyword_search import (
         bm25_idf_command,
         bm25_tf_command,
@@ -67,6 +67,9 @@ def main() -> None:
     bm25_tf_parser.add_argument(
         "k1", type=float, nargs="?", default=BM25_K1, help="Tunable BM25 K1 parameter"
     )
+    bm25_tf_parser.add_argument(
+        "b", type=float, nargs="?", default=BM25_B, help="Tunable BM25 b parameter"
+    )
 
     args = parser.parse_args()
 
@@ -88,7 +91,7 @@ def main() -> None:
             print(f"BM25 IDF score of '{args.term}': {bm25idf:.2f}")
 
         case "bm25tf":
-            bm25tf = bm25_tf_command(args.doc_id, args.term, args.k1)
+            bm25tf = bm25_tf_command(args.doc_id, args.term, args.k1, args.b)
             print(
                 f"BM25 TF score of '{args.term}' in document '{args.doc_id}': {bm25tf:.2f}"
             )
