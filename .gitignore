@@ -9,4 +9,5 @@ wheels/
 # Virtual environments
 .venv
 
-/data/
+# Movie dataset (large, provided separately)
+/data/movies.json

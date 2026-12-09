@@ -1,10 +1,11 @@
 """Text processing pipeline for movie search.
 
-Owns all text prep: lowercasing + punctuation stripping now;
-tokenization, stop words, and stemming land here in later lessons.
+Owns all text prep: normalization, tokenization, and stop-word removal.
+Stemming lands here in a later lesson.
 """
 
 import string
+from pathlib import Path
 
 
 def normalize_text(text: str) -> str:
@@ -12,6 +13,36 @@ def normalize_text(text: str) -> str:
     return text.lower().translate(str.maketrans("", "", string.punctuation))
 
 
+def _stopwords_path() -> Path:
+    """Resolve data/stopwords.txt like _movies_path in search_utils."""
+    here = Path(__file__).resolve()
+    candidates = [
+        # cwd-based (normal case: project root is cwd)
+        Path("data/stopwords.txt"),
+        # <root>/cli/lib/text_processing.py -> <root>/data/stopwords.txt
+        here.parents[2] / "data" / "stopwords.txt",
+    ]
+    for p in candidates:
+        if p.exists():
+            return p
+    return Path("data/stopwords.txt")
+
+
+def _load_stopwords() -> frozenset[str]:
+    """Read the wordlist once, preprocessing each word like query text."""
+    words = _stopwords_path().read_text().splitlines()
+    return frozenset(w for line in words if (w := normalize_text(line)))
+
+
+#: Preprocessed stop words, loaded once at import and reused.
+STOPWORDS: frozenset[str] = _load_stopwords()
+
+
 def tokenize(text: str) -> list[str]:
     """Split normalized text into word tokens on any whitespace."""
     return normalize_text(text).split()
+
+
+def remove_stopwords(tokens: list[str]) -> list[str]:
+    """Drop stop-word tokens. Expects normalized tokens from tokenize()."""
+    return [t for t in tokens if t not in STOPWORDS]
