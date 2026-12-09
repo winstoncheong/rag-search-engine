@@ -28,3 +28,32 @@ def retrieve_and_generate(query: str, limit: int = 5) -> tuple[list[dict], str]:
         get_llm_client(), RAG_PROMPT.format(query=query, docs=docs)
     ).strip()
     return results, answer
+
+
+SUMMARIZE_PROMPT = """Provide information useful to the query below by synthesizing data from multiple search results in detail.
+
+The goal is to provide comprehensive information so that users know what their options are.
+Your response should be information-dense and concise, with several key pieces of information about the genre, plot, etc. of each movie.
+
+This should be tailored to Webflyx users. Webflyx is a movie streaming service.
+
+Query: {query}
+
+Search results:
+{results}
+
+Provide a comprehensive 3–4 sentence answer that combines information from multiple sources:"""
+
+
+def summarize_results(query: str, limit: int = 5) -> tuple[list[dict], str]:
+    """RRF-search movies, then have the LLM summarize the results."""
+    search = HybridSearch(load_movies())
+    results = search.rrf_search(query, 60, limit)[:limit]
+    docs = "\n".join(
+        f"{i}. {doc['title']} - {doc['document']}"
+        for i, doc in enumerate(results, start=1)
+    )
+    summary = complete_user_prompt(
+        get_llm_client(), SUMMARIZE_PROMPT.format(query=query, results=docs)
+    ).strip()
+    return results, summary
