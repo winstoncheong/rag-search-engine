@@ -1,0 +1,89 @@
+import argparse
+
+try:
+    # Script mode (`uv run cli/hybrid_search_cli.py ...`):
+    # sys.path[0] is cli/, so `lib` == cli/lib. Canonical location.
+    from lib.hybrid_search import HybridSearch, normalize_scores
+    from lib.search_utils import load_movies
+except ImportError:
+    # Module mode (`python -m cli.hybrid_search_cli ...`):
+    # sys.path[0] is the project root, so `cli.lib` is the package.
+    from cli.lib.hybrid_search import (  # type: ignore[no-redef]
+        HybridSearch,
+        normalize_scores,
+    )
+    from cli.lib.search_utils import load_movies  # type: ignore[no-redef]
+
+
+def _rank(value: int | None) -> str:
+    return str(value) if value is not None else "N/A"
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Hybrid Search CLI")
+    subparsers = parser.add_subparsers(dest="command", help="Available commands")
+
+    normalize_parser = subparsers.add_parser(
+        "normalize", help="Min-max normalize a list of scores"
+    )
+    normalize_parser.add_argument(
+        "scores", nargs="*", type=float, help="Scores to normalize"
+    )
+
+    weighted_parser = subparsers.add_parser(
+        "weighted-search", help="Hybrid search with alpha weighting"
+    )
+    weighted_parser.add_argument("query", type=str, help="Search query")
+    weighted_parser.add_argument(
+        "--alpha", type=float, default=0.5, help="Weight for BM25 vs semantic"
+    )
+    weighted_parser.add_argument(
+        "--limit", type=int, default=5, help="Maximum number of results"
+    )
+
+    rrf_parser = subparsers.add_parser(
+        "rrf-search", help="Hybrid search with Reciprocal Rank Fusion"
+    )
+    rrf_parser.add_argument("query", type=str, help="Search query")
+    rrf_parser.add_argument("-k", type=int, default=60, help="RRF k parameter")
+    rrf_parser.add_argument(
+        "--limit", type=int, default=5, help="Maximum number of results"
+    )
+
+    args = parser.parse_args()
+
+    match args.command:
+        case "normalize":
+            for score in normalize_scores(args.scores):
+                print(f"* {score:.4f}")
+
+        case "weighted-search":
+            search = HybridSearch(load_movies())
+            results = search.weighted_search(args.query, args.alpha, args.limit)
+            for i, doc in enumerate(results[: args.limit], start=1):
+                print(f"{i}. {doc['title']}")
+                print(f"  Hybrid Score: {doc['hybrid_score']:.3f}")
+                print(
+                    f"  BM25: {doc['bm25_score']:.3f}, "
+                    f"Semantic: {doc['semantic_score']:.3f}"
+                )
+                print(f"  {doc['document']}...")
+
+        case "rrf-search":
+            search = HybridSearch(load_movies())
+            results = search.rrf_search(args.query, args.k, args.limit)
+            for i, doc in enumerate(results[: args.limit], start=1):
+                print(f"{i}. {doc['title']}")
+                print(f"  RRF Score: {doc['rrf_score']:.3f}")
+                print(
+                    f"  BM25 Rank: {_rank(doc['bm25_rank'])}, "
+                    f"Semantic Rank: {_rank(doc['semantic_rank'])}"
+                )
+                print(f"  {doc['document']}...")
+
+        case _:
+            parser.print_help()
+
+
+if __name__ == "__main__":
+    main()

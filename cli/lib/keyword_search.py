@@ -21,6 +21,8 @@ except ImportError:  # pragma: no cover
 class InvertedIndex:
     """Maps tokens to the document IDs containing them (and back)."""
 
+    index_path = Path("cache/index.pkl")
+
     def __init__(self) -> None:
         self.index: defaultdict[str, set[int]] = defaultdict(set)
         self.docmap: dict[int, dict] = {}
@@ -103,7 +105,7 @@ class InvertedIndex:
 
     def load(self) -> None:
         """Load all cached index artifacts from disk."""
-        with open(Path("cache/index.pkl"), "rb") as f:
+        with open(self.index_path, "rb") as f:
             self.index = pickle.load(f)
         with open(Path("cache/docmap.pkl"), "rb") as f:
             self.docmap = pickle.load(f)
