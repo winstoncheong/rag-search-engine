@@ -56,3 +56,8 @@ _stemmer = PorterStemmer()
 def stem_tokens(tokens: list[str]) -> list[str]:
     """Reduce each token to its Porter stem (e.g. running/runs -> run)."""
     return [_stemmer.stem(t) for t in tokens]
+
+
+def process_text(text: str) -> list[str]:
+    """Run the full pipeline: normalize, split, drop stop words, stem."""
+    return stem_tokens(remove_stopwords(tokenize(text)))

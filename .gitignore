@@ -11,3 +11,6 @@ wheels/
 
 # Movie dataset (large, provided separately)
 /data/movies.json
+
+# Built index artifacts (regenerated via `... build`)
+/cache/
