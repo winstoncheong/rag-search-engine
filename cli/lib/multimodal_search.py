@@ -1,10 +1,28 @@
 """Multimodal search — CLIP embeddings shared between text and images."""
 
+import hashlib
+import json
+import sys
+from pathlib import Path
+
 import numpy as np
 from PIL import Image
 from sentence_transformers import SentenceTransformer
 
 from .search_utils import load_movies
+
+CLIP_TEXT_EMBEDDINGS_PATH = Path("cache/clip_text_embeddings.npy")
+CLIP_TEXT_META_PATH = Path("cache/clip_text_embeddings.json")
+
+
+def _texts_fingerprint(texts: list[str], model_name: str) -> str:
+    """Hash text-list identity so a stale cache never loads silently."""
+    digest = hashlib.sha256(model_name.encode())
+    digest.update(str(len(texts)).encode())
+    for text in texts:
+        digest.update(text.encode("utf-8", errors="replace"))
+        digest.update(b"\0")
+    return digest.hexdigest()
 
 
 class MultimodalSearch:
@@ -14,13 +32,40 @@ class MultimodalSearch:
         self, documents: list[dict] | None = None, model_name: str = "clip-ViT-B-32"
     ) -> None:
         self.model = SentenceTransformer(model_name, device="cpu")
+        self.model_name = model_name
         self.documents = documents or []
         self.texts = [f"{doc['title']}: {doc['description']}" for doc in self.documents]
-        self.text_embeddings = (
-            self.model.encode(self.texts, show_progress_bar=True)
-            if self.texts
-            else np.empty((0, 0))
-        )
+        self.text_embeddings = self.load_or_create_text_embeddings()
+
+    def load_or_create_text_embeddings(self) -> np.ndarray:
+        """Load cached CLIP text embeddings, rebuilding them when stale."""
+        if not self.texts:
+            return np.empty((0, 0))
+        fingerprint = _texts_fingerprint(self.texts, self.model_name)
+        if CLIP_TEXT_EMBEDDINGS_PATH.exists() and CLIP_TEXT_META_PATH.exists():
+            try:
+                with open(CLIP_TEXT_META_PATH) as f:
+                    saved = json.load(f)
+                if saved.get("fingerprint") == fingerprint:
+                    embeddings = np.load(CLIP_TEXT_EMBEDDINGS_PATH)
+                    if len(embeddings) == len(self.texts):
+                        print(
+                            f"Loaded {len(embeddings)} cached CLIP text embeddings",
+                            file=sys.stderr,
+                        )
+                        return embeddings
+            except (OSError, ValueError):
+                pass
+        return self.build_text_embeddings(fingerprint)
+
+    def build_text_embeddings(self, fingerprint: str) -> np.ndarray:
+        """Encode all texts with CLIP, cache them, and return them."""
+        embeddings = self.model.encode(self.texts, show_progress_bar=True)
+        CLIP_TEXT_EMBEDDINGS_PATH.parent.mkdir(exist_ok=True)
+        np.save(CLIP_TEXT_EMBEDDINGS_PATH, embeddings)
+        with open(CLIP_TEXT_META_PATH, "w") as f:
+            json.dump({"fingerprint": fingerprint, "total": len(self.texts)}, f)
+        return embeddings
 
     def embed_image(self, image_path: str):
         """Encode the image at `image_path` into a single embedding vector."""
