@@ -2,6 +2,8 @@
 
 import os
 
+from sentence_transformers import CrossEncoder
+
 from .keyword_search import InvertedIndex
 from .semantic_search import ChunkedSemanticSearch
 
@@ -25,6 +27,28 @@ def normalize_scores(scores: list[float]) -> list[float]:
     if hi == lo:
         return [1.0 for _ in scores]
     return [(s - lo) / (hi - lo) for s in scores]
+
+
+def rerank_cross_encoder(
+    query: str,
+    docs: list[dict],
+    model_name: str = "cross-encoder/ms-marco-TinyBERT-L2-v2",
+) -> list[tuple[dict, float]]:
+    """Score (query, document) pairs with a cross-encoder, best first."""
+    try:
+        encoder = CrossEncoder(model_name)
+    except (OSError, RuntimeError):
+        encoder = CrossEncoder(model_name, device="cpu")
+    pairs: list[tuple[str, str]] = [
+        (query, f"{doc['title']} - {doc.get('document', '')}") for doc in docs
+    ]
+    scores = encoder.predict(pairs)
+    ranked = sorted(
+        ((doc, float(score)) for doc, score in zip(docs, scores)),
+        key=lambda item: item[1],
+        reverse=True,
+    )
+    return ranked
 
 
 class HybridSearch:

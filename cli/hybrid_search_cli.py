@@ -3,7 +3,11 @@ import argparse
 try:
     # Script mode (`uv run cli/hybrid_search_cli.py ...`):
     # sys.path[0] is cli/, so `lib` == cli/lib. Canonical location.
-    from lib.hybrid_search import HybridSearch, normalize_scores
+    from lib.hybrid_search import (
+        HybridSearch,
+        normalize_scores,
+        rerank_cross_encoder,
+    )
     from lib.llm import (
         correct_spelling,
         expand_query,
@@ -19,6 +23,7 @@ except ImportError:
     from cli.lib.hybrid_search import (  # type: ignore[no-redef]
         HybridSearch,
         normalize_scores,
+        rerank_cross_encoder,
     )
     from cli.lib.llm import (  # type: ignore[no-redef]
         correct_spelling,
@@ -74,7 +79,7 @@ def main() -> None:
     rrf_parser.add_argument(
         "--rerank-method",
         type=str,
-        choices=["individual", "batch"],
+        choices=["individual", "batch", "cross_encoder"],
         help="Re-ranking method",
     )
 
@@ -111,7 +116,7 @@ def main() -> None:
                 print(f"Enhanced query ({args.enhance}): '{query}' -> '{enhanced}'\n")
                 query = enhanced
             search = HybridSearch(load_movies())
-            if args.rerank_method in ("individual", "batch"):
+            if args.rerank_method in ("individual", "batch", "cross_encoder"):
                 method = args.rerank_method
                 print(f"Re-ranking top {args.limit} results using {method} method...")
                 results = search.rrf_search(query, args.k, args.limit * 5)[
@@ -129,11 +134,22 @@ def main() -> None:
                             f"Semantic Rank: {_rank(doc['semantic_rank'])}"
                         )
                         print(f"   {doc['document']}...")
-                else:
+                elif method == "batch":
                     ordered = rerank_batch(get_llm_client(), query, results)
                     for i, doc in enumerate(ordered[: args.limit], start=1):
                         print(f"{i}. {doc['title']}")
                         print(f"   Re-rank Rank: {i}")
+                        print(f"   RRF Score: {doc['rrf_score']:.3f}")
+                        print(
+                            f"   BM25 Rank: {_rank(doc['bm25_rank'])}, "
+                            f"Semantic Rank: {_rank(doc['semantic_rank'])}"
+                        )
+                        print(f"   {doc['document']}...")
+                else:
+                    rescored = rerank_cross_encoder(query, results)
+                    for i, (doc, score) in enumerate(rescored[: args.limit], start=1):
+                        print(f"{i}. {doc['title']}")
+                        print(f"   Cross Encoder Score: {score:.3f}")
                         print(f"   RRF Score: {doc['rrf_score']:.3f}")
                         print(
                             f"   BM25 Rank: {_rank(doc['bm25_rank'])}, "
