@@ -70,8 +70,15 @@ def semantic_chunk_text(
     """Split text into sentence chunks of up to `max_chunk_size` sentences.
 
     When `overlap` > 0, consecutive chunks share that many sentences.
+    Surrounding whitespace is ignored; empty input yields no chunks.
     """
-    sentences = re.split(r"(?<=[.!?])\s+", text)
+    stripped = text.strip()
+    if not stripped:
+        return []
+    sentences = re.split(r"(?<=[.!?])\s+", stripped)
+    if len(sentences) == 1 and not sentences[0].endswith((".", "!", "?")):
+        sentences = [stripped]
+    sentences = [s.strip() for s in sentences if s.strip()]
     step = max_chunk_size - overlap if overlap else max_chunk_size
     if step < 1:
         raise ValueError("overlap must be smaller than max_chunk_size")
