@@ -1,6 +1,7 @@
 """Keyword search — the ONE place matching happens."""
 
 import pickle
+import sys
 from pathlib import Path
 
 try:
@@ -28,6 +29,13 @@ class InvertedIndex:
         """Return sorted doc IDs containing the preprocessed token `term`."""
         return sorted(self.index.get(term, set()))
 
+    def load(self) -> None:
+        """Load the index and docmap from disk. Raises if files don't exist."""
+        with open(Path("cache/index.pkl"), "rb") as f:
+            self.index = pickle.load(f)
+        with open(Path("cache/docmap.pkl"), "rb") as f:
+            self.docmap = pickle.load(f)
+
     def build(self) -> None:
         """Index every movie's title + description, keyed by movie id."""
         for movie in load_movies():
@@ -46,31 +54,36 @@ class InvertedIndex:
 
 
 def build_command() -> None:
-    """Build the inverted index, save it, and sanity-check token 'merida'."""
+    """Build the inverted index and save it to disk."""
     idx = InvertedIndex()
     idx.build()
     idx.save()
-    docs = idx.get_documents("merida")
-    print(f"First document for token 'merida' = {docs[0]}")
+    print(f"Indexed {len(idx.docmap)} documents")
 
 
 def search_movies(query: str, limit: int = 5) -> list[dict]:
-    """Return up to `limit` movies matching any processed query token.
+    """Return up to `limit` movies matching query tokens via the index.
 
-    Tokenized match: at least one query token is a substring of any
-    title token (e.g. `fast` matches `faster`), using the same
-    processing as the inverted index. Preserves dataset order
-    (ascending ID).
+    Loads the on-disk inverted index (built by `build_command`) and looks
+    up each processed query token. Unknown tokens are skipped. Results
+    are in query-token order, ascending doc ID within a token.
+    Exits with an error if the index hasn't been built.
     """
-    movies = load_movies()
-    query_tokens = process_text(query)
+    idx = InvertedIndex()
+    try:
+        idx.load()
+    except FileNotFoundError:
+        print("Error: search index not found. Run `build` first.", file=sys.stderr)
+        raise SystemExit(1) from None
     res: list[dict] = []
-    for movie in movies:
-        title_tokens = process_text(movie.get("title", ""))
-        if any(qt in tt for qt in query_tokens for tt in title_tokens):
-            res.append(movie)
-        if len(res) >= limit:
-            break
+    seen: set[int] = set()
+    for token in process_text(query):
+        for doc_id in idx.get_documents(token):
+            if doc_id not in seen:
+                seen.add(doc_id)
+                res.append(idx.docmap[doc_id])
+            if len(res) >= limit:
+                return res
     return res
 
 

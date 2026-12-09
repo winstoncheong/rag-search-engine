@@ -3,13 +3,13 @@ import argparse
 try:
     # Script mode (`uv run cli/keyword_search_cli.py ...`):
     # sys.path[0] is cli/, so `lib` == cli/lib. Canonical location.
-    from lib.keyword_search import build_command, search_dataset
+    from lib.keyword_search import build_command, search_movies
 except ImportError:
     # Module mode (`python -m cli.keyword_search_cli ...`):
     # sys.path[0] is the project root, so `cli.lib` is the package.
     # Same module, different importable name depending on sys.path —
     # not a compat shim, just how script-vs-module execution works.
-    from cli.lib.keyword_search import build_command, search_dataset
+    from cli.lib.keyword_search import build_command, search_movies
 
 
 def main() -> None:
@@ -29,9 +29,9 @@ def main() -> None:
 
         case "search":
             print(f"Searching for: {args.query}")
-            results = search_dataset(args.query)
-            for i, title in enumerate(results[:5], start=1):
-                print(f"{i}. {title}")
+            results = search_movies(args.query)
+            for i, doc in enumerate(results[:5], start=1):
+                print(f"{i}. {doc['title']} (ID: {doc['id']})")
 
         case _:
             parser.print_help()
