@@ -12,6 +12,7 @@ try:
         correct_spelling,
         expand_query,
         get_llm_client,
+        judge_results,
         rerank_batch,
         rerank_individual,
         rewrite_query,
@@ -29,6 +30,7 @@ except ImportError:
         correct_spelling,
         expand_query,
         get_llm_client,
+        judge_results,
         rerank_batch,
         rerank_individual,
         rewrite_query,
@@ -82,6 +84,11 @@ def main() -> None:
         choices=["individual", "batch", "cross_encoder"],
         help="Re-ranking method",
     )
+    rrf_parser.add_argument(
+        "--evaluate",
+        action="store_true",
+        help="Judge the displayed results with the LLM (0-3)",
+    )
 
     args = parser.parse_args()
 
@@ -116,6 +123,7 @@ def main() -> None:
                 print(f"Enhanced query ({args.enhance}): '{query}' -> '{enhanced}'\n")
                 query = enhanced
             search = HybridSearch(load_movies())
+            displayed: list[dict] = []
             if args.rerank_method in ("individual", "batch", "cross_encoder"):
                 method = args.rerank_method
                 print(f"Re-ranking top {args.limit} results using {method} method...")
@@ -125,6 +133,7 @@ def main() -> None:
                 print(f"Reciprocal Rank Fusion Results for '{query}' (k={args.k}):\n")
                 if method == "individual":
                     reranked = rerank_individual(get_llm_client(), query, results)
+                    displayed = [doc for doc, _ in reranked[: args.limit]]
                     for i, (doc, score) in enumerate(reranked[: args.limit], start=1):
                         print(f"{i}. {doc['title']}")
                         print(f"   Re-rank Score: {score:.3f}/10")
@@ -136,6 +145,7 @@ def main() -> None:
                         print(f"   {doc['document']}...")
                 elif method == "batch":
                     ordered = rerank_batch(get_llm_client(), query, results)
+                    displayed = ordered[: args.limit]
                     for i, doc in enumerate(ordered[: args.limit], start=1):
                         print(f"{i}. {doc['title']}")
                         print(f"   Re-rank Rank: {i}")
@@ -147,6 +157,7 @@ def main() -> None:
                         print(f"   {doc['document']}...")
                 else:
                     rescored = rerank_cross_encoder(query, results)
+                    displayed = [doc for doc, _ in rescored[: args.limit]]
                     for i, (doc, score) in enumerate(rescored[: args.limit], start=1):
                         print(f"{i}. {doc['title']}")
                         print(f"   Cross Encoder Score: {score:.3f}")
@@ -158,6 +169,7 @@ def main() -> None:
                         print(f"   {doc['document']}...")
             else:
                 results = search.rrf_search(query, args.k, args.limit)
+                displayed = results[: args.limit]
                 for i, doc in enumerate(results[: args.limit], start=1):
                     print(f"{i}. {doc['title']}")
                     print(f"  RRF Score: {doc['rrf_score']:.3f}")
@@ -166,6 +178,11 @@ def main() -> None:
                         f"Semantic Rank: {_rank(doc['semantic_rank'])}"
                     )
                     print(f"  {doc['document']}...")
+
+            if args.evaluate and displayed:
+                scores = judge_results(get_llm_client(), query, displayed)
+                for i, (doc, score) in enumerate(zip(displayed, scores), start=1):
+                    print(f"{i}. {doc['title']}: {score}/3")
 
         case _:
             parser.print_help()

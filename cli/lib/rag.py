@@ -1,0 +1,30 @@
+"""Retrieval-augmented generation: RRF search plus an LLM answer."""
+
+from .hybrid_search import HybridSearch
+from .llm import complete_user_prompt, get_llm_client
+from .search_utils import load_movies
+
+RAG_PROMPT = """You are a RAG agent for Webflyx, a movie streaming service.
+Your task is to provide a natural-language answer to the user's query based on documents retrieved during search.
+Provide a comprehensive answer that addresses the user's query.
+
+Query: {query}
+
+Documents:
+{docs}
+
+Answer:"""
+
+
+def retrieve_and_generate(query: str, limit: int = 5) -> tuple[list[dict], str]:
+    """RRF-search movies, then have the LLM answer from the results."""
+    search = HybridSearch(load_movies())
+    results = search.rrf_search(query, 60, limit)[:limit]
+    docs = "\n".join(
+        f"{i}. {doc['title']} - {doc['document']}"
+        for i, doc in enumerate(results, start=1)
+    )
+    answer = complete_user_prompt(
+        get_llm_client(), RAG_PROMPT.format(query=query, docs=docs)
+    ).strip()
+    return results, answer

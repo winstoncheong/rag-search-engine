@@ -232,6 +232,45 @@ User query: "{query}"
 """
 
 
+JUDGE_PROMPT = """Rate how relevant each result is to this query on a 0-3 scale:
+
+Query: "{query}"
+
+Results:
+{results}
+
+Scale:
+- 3: Highly relevant
+- 2: Relevant
+- 1: Marginally relevant
+- 0: Not relevant
+
+Do NOT give any numbers other than 0, 1, 2, or 3.
+
+Return ONLY the scores in the same order you were given the documents. Return a valid JSON list, nothing else. For example:
+
+[2, 0, 3, 2, 0, 1]"""
+
+
+def judge_results(
+    client: OpenAI, query: str, docs: list[dict], retries: int = 3
+) -> list[int]:
+    """Score displayed results 0-3 with the LLM judge, best effort."""
+    formatted = "\n".join(
+        f"{i}. {doc['title']} - {doc.get('document', '')}"
+        for i, doc in enumerate(docs, start=1)
+    )
+    prompt = JUDGE_PROMPT.format(query=query, results=formatted)
+    for _ in range(retries):
+        try:
+            ids = _parse_ranking(complete_system_prompt(client, prompt))
+            if len(ids) == len(docs) and all(0 <= s <= 3 for s in ids):
+                return ids
+        except (ValueError, TypeError):
+            continue
+    return [0] * len(docs)
+
+
 def rewrite_query(client: OpenAI, query: str) -> str:
     """Rewrite a vague query into a specific, searchable one."""
     return complete_user_prompt(client, REWRITE_PROMPT.format(query=query)).strip()
