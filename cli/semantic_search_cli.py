@@ -56,6 +56,9 @@ def main() -> None:
     chunk_parser.add_argument(
         "--chunk-size", type=int, default=200, help="Words per chunk"
     )
+    chunk_parser.add_argument(
+        "--overlap", type=int, default=0, help="Words shared between chunks"
+    )
 
     args = parser.parse_args()
 
@@ -76,7 +79,7 @@ def main() -> None:
             semantic_search(args.query, args.limit)
 
         case "chunk":
-            chunks = chunk_text(args.text, args.chunk_size)
+            chunks = chunk_text(args.text, args.chunk_size, args.overlap)
             print(f"Chunking {len(args.text)} characters")
             for i, c in enumerate(chunks, start=1):
                 print(f"{i}. {c}")

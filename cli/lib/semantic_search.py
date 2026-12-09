@@ -14,12 +14,21 @@ DEFAULT_MODEL_NAME = "all-MiniLM-L6-v2"
 EMBEDDINGS_PATH = Path("cache/movie_embeddings.npy")
 
 
-def chunk_text(text: str, chunk_size: int = 200) -> list[str]:
-    """Split text into word chunks of at most `chunk_size` words."""
+def chunk_text(text: str, chunk_size: int = 200, overlap: int = 0) -> list[str]:
+    """Split text into word chunks of at most `chunk_size` words.
+
+    When `overlap` > 0, consecutive chunks share that many words.
+    """
     words = text.split()
-    return [
-        " ".join(words[i : i + chunk_size]) for i in range(0, len(words), chunk_size)
-    ]
+    step = chunk_size - overlap if overlap else chunk_size
+    if step < 1:
+        raise ValueError("overlap must be smaller than chunk_size")
+    chunks: list[str] = []
+    start = 0
+    while start < len(words):
+        chunks.append(" ".join(words[start : start + chunk_size]))
+        start += step
+    return chunks
 
 
 def cosine_similarity(vec1: np.ndarray, vec2: np.ndarray) -> float:
