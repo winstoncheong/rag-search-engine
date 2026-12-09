@@ -26,19 +26,25 @@ class InvertedIndex:
         self.docmap: dict[int, dict] = {}
         self.term_frequencies: defaultdict[int, Counter[str]] = defaultdict(Counter)
         self.doc_lengths: dict[int, int] = {}
+        self._avg_doc_length: float | None = None
 
     def __add_document(self, doc_id: int, text: str) -> None:
         tokens = process_text(text)
         self.doc_lengths[doc_id] = len(tokens)
+        self._avg_doc_length = None
         for token in tokens:
             self.index[token].add(doc_id)
             self.term_frequencies[doc_id][token] += 1
 
     def __get_avg_doc_length(self) -> float:
-        """Return mean document length, or 0.0 when the index is empty."""
-        if not self.doc_lengths:
-            return 0.0
-        return sum(self.doc_lengths.values()) / len(self.doc_lengths)
+        """Return mean document length (computed once), or 0.0 when empty."""
+        if self._avg_doc_length is None:
+            self._avg_doc_length = (
+                sum(self.doc_lengths.values()) / len(self.doc_lengths)
+                if self.doc_lengths
+                else 0.0
+            )
+        return self._avg_doc_length
 
     def get_documents(self, term: str) -> list[int]:
         """Return sorted doc IDs containing the preprocessed token `term`."""
@@ -78,6 +84,19 @@ class InvertedIndex:
         df = len(self.index.get(term, set()))
         return math.log((n - df + 0.5) / (df + 0.5) + 1)
 
+    def bm25(self, doc_id: int, term: str) -> float:
+        """Return the full BM25 score for one document and one token."""
+        return self.get_bm25_tf(doc_id, term) * self.get_bm25_idf(term)
+
+    def bm25_search(self, query: str, limit: int = 5) -> list[tuple[dict, float]]:
+        """Rank documents by total BM25 score for all query tokens."""
+        tokens = process_text(query)
+        scores: dict[int, float] = {}
+        for doc_id in self.docmap:
+            scores[doc_id] = sum(self.bm25(doc_id, token) for token in tokens)
+        ranked = sorted(scores.items(), key=lambda item: item[1], reverse=True)
+        return [(self.docmap[doc_id], score) for doc_id, score in ranked[:limit]]
+
     def get_tfidf(self, doc_id: int, term: str) -> float:
         """Return the TF-IDF score of a preprocessed token in a document."""
         return self.get_tf(doc_id, term) * self.get_idf(term)
@@ -92,6 +111,7 @@ class InvertedIndex:
             self.term_frequencies = pickle.load(f)
         with open(Path("cache/doc_lengths.pkl"), "rb") as f:
             self.doc_lengths = pickle.load(f)
+        self._avg_doc_length = None
 
     def build(self) -> None:
         """Index every movie's title + description, keyed by movie id."""
@@ -160,6 +180,11 @@ def tfidf_command(doc_id: int, term: str) -> None:
     """Print the TF-IDF score of `term` in document `doc_id`."""
     score = load_index().get_tfidf(doc_id, tokenize_term(term))
     print(f"TF-IDF score of '{term}' in document '{doc_id}': {score:.2f}")
+
+
+def bm25_search_command(query: str, limit: int = 5) -> list[tuple[dict, float]]:
+    """Return the top BM25-ranked documents for `query`."""
+    return load_index().bm25_search(query, limit)
 
 
 def search_movies(query: str, limit: int = 5) -> list[dict]:

@@ -6,6 +6,7 @@ try:
     from lib.constants import BM25_B, BM25_K1
     from lib.keyword_search import (
         bm25_idf_command,
+        bm25_search_command,
         bm25_tf_command,
         build_command,
         idf_command,
@@ -21,6 +22,7 @@ except ImportError:
     from cli.lib.constants import BM25_B, BM25_K1
     from cli.lib.keyword_search import (
         bm25_idf_command,
+        bm25_search_command,
         bm25_tf_command,
         build_command,
         idf_command,
@@ -71,6 +73,14 @@ def main() -> None:
         "b", type=float, nargs="?", default=BM25_B, help="Tunable BM25 b parameter"
     )
 
+    bm25search_parser = subparsers.add_parser(
+        "bm25search", help="Search movies using full BM25 scoring"
+    )
+    bm25search_parser.add_argument("query", type=str, help="Search query")
+    bm25search_parser.add_argument(
+        "--limit", type=int, default=5, help="Maximum number of results"
+    )
+
     args = parser.parse_args()
 
     match args.command:
@@ -95,6 +105,11 @@ def main() -> None:
             print(
                 f"BM25 TF score of '{args.term}' in document '{args.doc_id}': {bm25tf:.2f}"
             )
+
+        case "bm25search":
+            results = bm25_search_command(args.query, args.limit)
+            for i, (doc, score) in enumerate(results, start=1):
+                print(f"{i}. ({doc['id']}) {doc['title']} - Score: {score:.2f}")
 
         case "search":
             print(f"Searching for: {args.query}")
