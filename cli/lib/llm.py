@@ -81,6 +81,45 @@ def complete_user_prompt(client: OpenAI, prompt: str) -> str:
     return response.choices[0].message.content or ""
 
 
+def describe_image(client: OpenAI, image_path: str, query: str) -> tuple[str, int]:
+    """Ask the model to rewrite `query` using the image; return text + tokens."""
+    import base64
+    import mimetypes
+
+    from openai.types.chat import ChatCompletionMessageParam
+
+    mime, _ = mimetypes.guess_type(image_path)
+    mime = mime or "image/jpeg"
+    with open(image_path, "rb") as f:
+        img = f.read()
+    data_url = f"data:{mime};base64,{base64.b64encode(img).decode()}"
+    messages: list[ChatCompletionMessageParam] = [
+        {
+            "role": "user",
+            "content": [
+                {"type": "text", "text": DESCRIBE_IMAGE_PROMPT.strip()},
+                {"type": "image_url", "image_url": {"url": data_url}},
+                {"type": "text", "text": query.strip()},
+            ],
+        }
+    ]
+    response = client.chat.completions.create(
+        model=_chat_model(client),
+        messages=messages,
+    )
+    content = response.choices[0].message.content
+    if content is None:
+        raise RuntimeError("No text in API response")
+    total = response.usage.total_tokens if response.usage is not None else 0
+    return content.strip(), total
+
+
+DESCRIBE_IMAGE_PROMPT = """Given the included image and text query, rewrite the text query to improve search results from a movie database. Make sure to:
+- Synthesize visual and textual information
+- Focus on movie-specific details (actors, scenes, style, etc.)
+- Return only the rewritten query, without any additional commentary"""
+
+
 SPELL_PROMPT = """Fix any spelling errors in the user-provided movie search query below.
 Correct only clear, high-confidence typos. Do not rewrite, add, remove, or reorder words.
 Preserve punctuation and capitalization unless a change is required for a typo fix.
