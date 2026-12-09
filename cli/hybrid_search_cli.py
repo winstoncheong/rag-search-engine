@@ -4,6 +4,7 @@ try:
     # Script mode (`uv run cli/hybrid_search_cli.py ...`):
     # sys.path[0] is cli/, so `lib` == cli/lib. Canonical location.
     from lib.hybrid_search import HybridSearch, normalize_scores
+    from lib.llm import correct_spelling, get_llm_client
     from lib.search_utils import load_movies
 except ImportError:
     # Module mode (`python -m cli.hybrid_search_cli ...`):
@@ -11,6 +12,10 @@ except ImportError:
     from cli.lib.hybrid_search import (  # type: ignore[no-redef]
         HybridSearch,
         normalize_scores,
+    )
+    from cli.lib.llm import (  # type: ignore[no-redef]
+        correct_spelling,
+        get_llm_client,
     )
     from cli.lib.search_utils import load_movies  # type: ignore[no-redef]
 
@@ -49,6 +54,12 @@ def main() -> None:
     rrf_parser.add_argument(
         "--limit", type=int, default=5, help="Maximum number of results"
     )
+    rrf_parser.add_argument(
+        "--enhance",
+        type=str,
+        choices=["spell"],
+        help="Query enhancement method",
+    )
 
     args = parser.parse_args()
 
@@ -70,8 +81,13 @@ def main() -> None:
                 print(f"  {doc['document']}...")
 
         case "rrf-search":
+            query = args.query
+            if args.enhance == "spell":
+                enhanced = correct_spelling(get_llm_client(), query) or query
+                print(f"Enhanced query (spell): '{query}' -> '{enhanced}'\n")
+                query = enhanced
             search = HybridSearch(load_movies())
-            results = search.rrf_search(args.query, args.k, args.limit)
+            results = search.rrf_search(query, args.k, args.limit)
             for i, doc in enumerate(results[: args.limit], start=1):
                 print(f"{i}. {doc['title']}")
                 print(f"  RRF Score: {doc['rrf_score']:.3f}")
