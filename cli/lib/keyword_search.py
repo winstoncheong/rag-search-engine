@@ -9,9 +9,11 @@ from pathlib import Path
 try:
     # Works both as `lib.keyword_search` (script mode: cli/ on sys.path)
     # and as `cli.lib.keyword_search` (module mode: root on sys.path).
+    from .constants import BM25_K1
     from .search_utils import load_movies
     from .text_processing import process_text, tokenize_term
 except ImportError:  # pragma: no cover
+    from cli.lib.constants import BM25_K1  # type: ignore[no-redef]
     from cli.lib.search_utils import load_movies  # type: ignore[no-redef]
     from cli.lib.text_processing import process_text, tokenize_term  # type: ignore[no-redef]
 
@@ -40,6 +42,11 @@ class InvertedIndex:
         if counter is None:
             return 0
         return counter.get(term, 0)
+
+    def get_bm25_tf(self, doc_id: int, term: str, k1: float = BM25_K1) -> float:
+        """Return saturated term frequency: (tf * (k1+1)) / (tf + k1)."""
+        tf = self.get_tf(doc_id, term)
+        return (tf * (k1 + 1)) / (tf + k1)
 
     def get_idf(self, term: str) -> float:
         """Return inverse document frequency for a preprocessed token."""
@@ -122,6 +129,11 @@ def idf_command(term: str) -> None:
 def bm25_idf_command(term: str) -> float:
     """Return the BM25 IDF of `term` (caller formats/prints it)."""
     return load_index().get_bm25_idf(tokenize_term(term))
+
+
+def bm25_tf_command(doc_id: int, term: str, k1: float = BM25_K1) -> float:
+    """Return the saturated BM25 term frequency of `term` in document `doc_id`."""
+    return load_index().get_bm25_tf(doc_id, tokenize_term(term), k1)
 
 
 def tfidf_command(doc_id: int, term: str) -> None:
