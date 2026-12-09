@@ -14,3 +14,6 @@ wheels/
 
 # Built index artifacts (regenerated via `... build`)
 /cache/
+
+# Secrets (course uses a project .env for API keys at Ch7; never commit)
+.env

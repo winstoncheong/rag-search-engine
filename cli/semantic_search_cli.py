@@ -4,6 +4,7 @@ try:
     # Script mode (`uv run cli/semantic_search_cli.py ...`):
     # sys.path[0] is cli/, so `lib` == cli/lib. Canonical location.
     from lib.semantic_search import (
+        chunk_text,
         embed_query_text,
         embed_text,
         semantic_search,
@@ -14,6 +15,7 @@ except ImportError:
     # Module mode (`python -m cli.semantic_search_cli ...`):
     # sys.path[0] is the project root, so `cli.lib` is the package.
     from cli.lib.semantic_search import (  # type: ignore[no-redef]
+        chunk_text,
         embed_query_text,
         embed_text,
         semantic_search,
@@ -47,6 +49,14 @@ def main() -> None:
         "--limit", type=int, default=5, help="Maximum number of results"
     )
 
+    chunk_parser = subparsers.add_parser(
+        "chunk", help="Split text into fixed-size word chunks"
+    )
+    chunk_parser.add_argument("text", type=str, help="Text to chunk")
+    chunk_parser.add_argument(
+        "--chunk-size", type=int, default=200, help="Words per chunk"
+    )
+
     args = parser.parse_args()
 
     match args.command:
@@ -64,6 +74,12 @@ def main() -> None:
 
         case "search":
             semantic_search(args.query, args.limit)
+
+        case "chunk":
+            chunks = chunk_text(args.text, args.chunk_size)
+            print(f"Chunking {len(args.text)} characters")
+            for i, c in enumerate(chunks, start=1):
+                print(f"{i}. {c}")
 
         case _:
             parser.print_help()

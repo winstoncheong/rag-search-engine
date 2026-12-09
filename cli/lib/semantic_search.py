@@ -14,6 +14,14 @@ DEFAULT_MODEL_NAME = "all-MiniLM-L6-v2"
 EMBEDDINGS_PATH = Path("cache/movie_embeddings.npy")
 
 
+def chunk_text(text: str, chunk_size: int = 200) -> list[str]:
+    """Split text into word chunks of at most `chunk_size` words."""
+    words = text.split()
+    return [
+        " ".join(words[i : i + chunk_size]) for i in range(0, len(words), chunk_size)
+    ]
+
+
 def cosine_similarity(vec1: np.ndarray, vec2: np.ndarray) -> float:
     dot_product = np.dot(vec1, vec2)
     norm1 = np.linalg.norm(vec1)
@@ -64,7 +72,9 @@ class SemanticSearch:
     def search(self, query: str, limit: int) -> list[dict]:
         """Rank documents by cosine similarity to the query embedding."""
         if self.embeddings is None or self.documents is None:
-            raise ValueError("No embeddings loaded. Call `load_or_create_embeddings` first.")
+            raise ValueError(
+                "No embeddings loaded. Call `load_or_create_embeddings` first."
+            )
         query_embedding = self.generate_embedding(query)
         scored: list[tuple[float, dict]] = []
         for i, doc_embedding in enumerate(self.embeddings):
