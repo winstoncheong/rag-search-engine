@@ -72,7 +72,7 @@ def verify_embeddings() -> None:
     search = SemanticSearch()
     documents = load_movies()
     embeddings = search.load_or_create_embeddings(documents)
-    print(f"Number of docs: {len(documents)}")
+    print(f"Number of docs:   {len(documents)}")
     print(
         f"Embeddings shape: {embeddings.shape[0]} vectors in {embeddings.shape[1]} dimensions"
     )
