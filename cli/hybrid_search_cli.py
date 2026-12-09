@@ -8,6 +8,7 @@ try:
         correct_spelling,
         expand_query,
         get_llm_client,
+        rerank_batch,
         rerank_individual,
         rewrite_query,
     )
@@ -23,6 +24,7 @@ except ImportError:
         correct_spelling,
         expand_query,
         get_llm_client,
+        rerank_batch,
         rerank_individual,
         rewrite_query,
     )
@@ -72,7 +74,7 @@ def main() -> None:
     rrf_parser.add_argument(
         "--rerank-method",
         type=str,
-        choices=["individual"],
+        choices=["individual", "batch"],
         help="Re-ranking method",
     )
 
@@ -109,22 +111,35 @@ def main() -> None:
                 print(f"Enhanced query ({args.enhance}): '{query}' -> '{enhanced}'\n")
                 query = enhanced
             search = HybridSearch(load_movies())
-            if args.rerank_method == "individual":
-                print(f"Re-ranking top {args.limit} results using individual method...")
+            if args.rerank_method in ("individual", "batch"):
+                method = args.rerank_method
+                print(f"Re-ranking top {args.limit} results using {method} method...")
                 results = search.rrf_search(query, args.k, args.limit * 5)[
                     : args.limit * 5
                 ]
-                reranked = rerank_individual(get_llm_client(), query, results)
                 print(f"Reciprocal Rank Fusion Results for '{query}' (k={args.k}):\n")
-                for i, (doc, score) in enumerate(reranked[: args.limit], start=1):
-                    print(f"{i}. {doc['title']}")
-                    print(f"   Re-rank Score: {score:.3f}/10")
-                    print(f"   RRF Score: {doc['rrf_score']:.3f}")
-                    print(
-                        f"   BM25 Rank: {_rank(doc['bm25_rank'])}, "
-                        f"Semantic Rank: {_rank(doc['semantic_rank'])}"
-                    )
-                    print(f"   {doc['document']}...")
+                if method == "individual":
+                    reranked = rerank_individual(get_llm_client(), query, results)
+                    for i, (doc, score) in enumerate(reranked[: args.limit], start=1):
+                        print(f"{i}. {doc['title']}")
+                        print(f"   Re-rank Score: {score:.3f}/10")
+                        print(f"   RRF Score: {doc['rrf_score']:.3f}")
+                        print(
+                            f"   BM25 Rank: {_rank(doc['bm25_rank'])}, "
+                            f"Semantic Rank: {_rank(doc['semantic_rank'])}"
+                        )
+                        print(f"   {doc['document']}...")
+                else:
+                    ordered = rerank_batch(get_llm_client(), query, results)
+                    for i, doc in enumerate(ordered[: args.limit], start=1):
+                        print(f"{i}. {doc['title']}")
+                        print(f"   Re-rank Rank: {i}")
+                        print(f"   RRF Score: {doc['rrf_score']:.3f}")
+                        print(
+                            f"   BM25 Rank: {_rank(doc['bm25_rank'])}, "
+                            f"Semantic Rank: {_rank(doc['semantic_rank'])}"
+                        )
+                        print(f"   {doc['document']}...")
             else:
                 results = search.rrf_search(query, args.k, args.limit)
                 for i, doc in enumerate(results[: args.limit], start=1):

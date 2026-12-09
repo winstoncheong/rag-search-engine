@@ -4,6 +4,7 @@ Primary backend is the OpenCode Go subscription (fast, generous limits);
 falls back to OpenRouter's free router when no Go key is configured.
 """
 
+import json
 import os
 import sys
 import time
@@ -149,6 +150,65 @@ def rerank_individual(
         time.sleep(3)
     scored.sort(key=lambda item: item[1], reverse=True)
     return scored
+
+
+BATCH_RERANK_PROMPT = """Rank the movies listed below by relevance to the following search query.
+
+Query: "{query}"
+
+Movies:
+{doc_list}
+
+Return the movie IDs in order of relevance, best match first.
+
+Your response must be a raw JSON array of integers.
+Do not wrap the JSON in Markdown. Do not use a ```json code block.
+Do not include any explanatory text.
+
+For example:
+[75, 12, 34, 2, 1]
+
+Ranking:"""
+
+
+def _parse_ranking(reply: str) -> list[int]:
+    """Extract a JSON array of ints from a reply, tolerating fences."""
+    text = reply.strip()
+    if text.startswith("```"):
+        lines = text.splitlines()
+        text = "\n".join(
+            line for line in lines if not line.strip().startswith("```")
+        ).strip()
+    try:
+        ids = json.loads(text)
+    except (json.JSONDecodeError, TypeError):
+        start, end = text.find("["), text.rfind("]")
+        if start < 0 or end <= start:
+            raise ValueError(f"no JSON array in reply: {reply[:80]!r}")
+        ids = json.loads(text[start : end + 1])
+    return [int(i) for i in ids]
+
+
+def rerank_batch(
+    client: OpenAI, query: str, docs: list[dict], retries: int = 3
+) -> list[dict]:
+    """Rank all documents in one LLM call; return docs best-first."""
+    doc_list = "\n".join(
+        f"{doc['id']}: {doc['title']} - {doc.get('document', '')}" for doc in docs
+    )
+    prompt = BATCH_RERANK_PROMPT.format(query=query, doc_list=doc_list)
+    by_id = {doc["id"]: doc for doc in docs}
+    ranked_ids: list[int] = []
+    for _ in range(retries):
+        try:
+            ranked_ids = _parse_ranking(complete_system_prompt(client, prompt))
+            break
+        except (ValueError, TypeError):
+            continue
+    ordered = [by_id[i] for i in ranked_ids if i in by_id]
+    seen = set(ranked_ids)
+    ordered.extend(doc for doc in docs if doc["id"] not in seen)
+    return ordered
 
 
 REWRITE_PROMPT = """Rewrite the user-provided movie search query below to be more specific and searchable.
