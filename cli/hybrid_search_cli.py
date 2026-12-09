@@ -1,4 +1,5 @@
 import argparse
+import sys
 
 try:
     # Script mode (`uv run cli/hybrid_search_cli.py ...`):
@@ -40,6 +41,11 @@ except ImportError:
 
 def _rank(value: int | None) -> str:
     return str(value) if value is not None else "N/A"
+
+
+def _dlog(enabled: bool, message: str) -> None:
+    if enabled:
+        print(f"DEBUG: {message}", file=sys.stderr)
 
 
 def main() -> None:
@@ -89,6 +95,11 @@ def main() -> None:
         action="store_true",
         help="Judge the displayed results with the LLM (0-3)",
     )
+    rrf_parser.add_argument(
+        "--debug",
+        action="store_true",
+        help="Log each pipeline stage to stderr",
+    )
 
     args = parser.parse_args()
 
@@ -111,6 +122,7 @@ def main() -> None:
 
         case "rrf-search":
             query = args.query
+            _dlog(args.debug, f"original query: '{query}'")
             if args.enhance in ("spell", "rewrite", "expand"):
                 client = get_llm_client()
                 if args.enhance == "spell":
@@ -121,6 +133,9 @@ def main() -> None:
                     terms = expand_query(client, query)
                     enhanced = f"{query} {terms}".strip() if terms else query
                 print(f"Enhanced query ({args.enhance}): '{query}' -> '{enhanced}'\n")
+                _dlog(
+                    args.debug, f"query after {args.enhance} enhancement: '{enhanced}'"
+                )
                 query = enhanced
             search = HybridSearch(load_movies())
             displayed: list[dict] = []
@@ -130,6 +145,17 @@ def main() -> None:
                 results = search.rrf_search(query, args.k, args.limit * 5)[
                     : args.limit * 5
                 ]
+                if args.debug:
+                    _dlog(
+                        args.debug,
+                        f"RRF top {min(10, len(results))} of {len(results)}:",
+                    )
+                    for i, r in enumerate(results[:10], start=1):
+                        _dlog(
+                            args.debug,
+                            f"  {i}. {r['title']} (rrf={r['rrf_score']:.4f}, "
+                            f"bm25={_rank(r['bm25_rank'])}, sem={_rank(r['semantic_rank'])})",
+                        )
                 print(f"Reciprocal Rank Fusion Results for '{query}' (k={args.k}):\n")
                 if method == "individual":
                     reranked = rerank_individual(get_llm_client(), query, results)
@@ -170,6 +196,17 @@ def main() -> None:
             else:
                 results = search.rrf_search(query, args.k, args.limit)
                 displayed = results[: args.limit]
+                if args.debug:
+                    _dlog(
+                        args.debug,
+                        f"RRF top {min(10, len(results))} of {len(results)}:",
+                    )
+                    for i, r in enumerate(results[:10], start=1):
+                        _dlog(
+                            args.debug,
+                            f"  {i}. {r['title']} (rrf={r['rrf_score']:.4f}, "
+                            f"bm25={_rank(r['bm25_rank'])}, sem={_rank(r['semantic_rank'])})",
+                        )
                 for i, doc in enumerate(results[: args.limit], start=1):
                     print(f"{i}. {doc['title']}")
                     print(f"  RRF Score: {doc['rrf_score']:.3f}")
@@ -183,6 +220,11 @@ def main() -> None:
                 scores = judge_results(get_llm_client(), query, displayed)
                 for i, (doc, score) in enumerate(zip(displayed, scores), start=1):
                     print(f"{i}. {doc['title']}: {score}/3")
+
+            if args.debug and displayed:
+                _dlog(args.debug, "final results:")
+                for i, doc in enumerate(displayed, start=1):
+                    _dlog(args.debug, f"  {i}. {doc['title']}")
 
         case _:
             parser.print_help()
