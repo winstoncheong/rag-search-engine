@@ -1,11 +1,13 @@
 """Text processing pipeline for movie search.
 
-Owns all text prep: normalization, tokenization, and stop-word removal.
-Stemming lands here in a later lesson.
+Owns all text prep: normalization, tokenization, stop-word removal,
+and Porter stemming.
 """
 
 import string
 from pathlib import Path
+
+from nltk.stem import PorterStemmer
 
 
 def normalize_text(text: str) -> str:
@@ -46,3 +48,11 @@ def tokenize(text: str) -> list[str]:
 def remove_stopwords(tokens: list[str]) -> list[str]:
     """Drop stop-word tokens. Expects normalized tokens from tokenize()."""
     return [t for t in tokens if t not in STOPWORDS]
+
+
+_stemmer = PorterStemmer()
+
+
+def stem_tokens(tokens: list[str]) -> list[str]:
+    """Reduce each token to its Porter stem (e.g. running/runs -> run)."""
+    return [_stemmer.stem(t) for t in tokens]
