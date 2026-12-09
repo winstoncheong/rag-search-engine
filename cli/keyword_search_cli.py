@@ -3,7 +3,13 @@ import argparse
 try:
     # Script mode (`uv run cli/keyword_search_cli.py ...`):
     # sys.path[0] is cli/, so `lib` == cli/lib. Canonical location.
-    from lib.keyword_search import build_command, idf_command, search_movies, tf_command
+    from lib.keyword_search import (
+        build_command,
+        idf_command,
+        search_movies,
+        tf_command,
+        tfidf_command,
+    )
 except ImportError:
     # Module mode (`python -m cli.keyword_search_cli ...`):
     # sys.path[0] is the project root, so `cli.lib` is the package.
@@ -14,6 +20,7 @@ except ImportError:
         idf_command,
         search_movies,
         tf_command,
+        tfidf_command,
     )
 
 
@@ -33,6 +40,12 @@ def main() -> None:
     idf_parser = subparsers.add_parser("idf", help="Show inverse document frequency")
     idf_parser.add_argument("term", type=str, help="Search term")
 
+    tfidf_parser = subparsers.add_parser(
+        "tfidf", help="Show TF-IDF score in a document"
+    )
+    tfidf_parser.add_argument("doc_id", type=int, help="Document ID")
+    tfidf_parser.add_argument("term", type=str, help="Search term")
+
     args = parser.parse_args()
 
     match args.command:
@@ -44,6 +57,9 @@ def main() -> None:
 
         case "idf":
             idf_command(args.term)
+
+        case "tfidf":
+            tfidf_command(args.doc_id, args.term)
 
         case "search":
             print(f"Searching for: {args.query}")

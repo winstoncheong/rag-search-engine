@@ -47,6 +47,10 @@ class InvertedIndex:
         matching_docs = len(self.index.get(term, set()))
         return math.log((total_docs + 1) / (matching_docs + 1))
 
+    def get_tfidf(self, doc_id: int, term: str) -> float:
+        """Return the TF-IDF score of a preprocessed token in a document."""
+        return self.get_tf(doc_id, term) * self.get_idf(term)
+
     def load(self) -> None:
         """Load the index, docmap, and term frequencies from disk."""
         with open(Path("cache/index.pkl"), "rb") as f:
@@ -103,6 +107,12 @@ def idf_command(term: str) -> None:
     """Print the inverse document frequency of `term`."""
     idf = load_index().get_idf(tokenize_term(term))
     print(f"Inverse document frequency of '{term}': {idf:.2f}")
+
+
+def tfidf_command(doc_id: int, term: str) -> None:
+    """Print the TF-IDF score of `term` in document `doc_id`."""
+    score = load_index().get_tfidf(doc_id, tokenize_term(term))
+    print(f"TF-IDF score of '{term}' in document '{doc_id}': {score:.2f}")
 
 
 def search_movies(query: str, limit: int = 5) -> list[dict]:
