@@ -3,13 +3,18 @@ import argparse
 try:
     # Script mode (`uv run cli/keyword_search_cli.py ...`):
     # sys.path[0] is cli/, so `lib` == cli/lib. Canonical location.
-    from lib.keyword_search import build_command, search_movies, tf_command
+    from lib.keyword_search import build_command, idf_command, search_movies, tf_command
 except ImportError:
     # Module mode (`python -m cli.keyword_search_cli ...`):
     # sys.path[0] is the project root, so `cli.lib` is the package.
     # Same module, different importable name depending on sys.path —
     # not a compat shim, just how script-vs-module execution works.
-    from cli.lib.keyword_search import build_command, search_movies, tf_command
+    from cli.lib.keyword_search import (
+        build_command,
+        idf_command,
+        search_movies,
+        tf_command,
+    )
 
 
 def main() -> None:
@@ -25,6 +30,9 @@ def main() -> None:
     tf_parser.add_argument("doc_id", type=int, help="Document ID")
     tf_parser.add_argument("term", type=str, help="Search term")
 
+    idf_parser = subparsers.add_parser("idf", help="Show inverse document frequency")
+    idf_parser.add_argument("term", type=str, help="Search term")
+
     args = parser.parse_args()
 
     match args.command:
@@ -33,6 +41,9 @@ def main() -> None:
 
         case "tf":
             tf_command(args.doc_id, args.term)
+
+        case "idf":
+            idf_command(args.term)
 
         case "search":
             print(f"Searching for: {args.query}")

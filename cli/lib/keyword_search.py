@@ -1,5 +1,6 @@
 """Keyword search — the ONE place matching happens."""
 
+import math
 import pickle
 import sys
 from collections import Counter, defaultdict
@@ -40,6 +41,12 @@ class InvertedIndex:
             return 0
         return counter.get(term, 0)
 
+    def get_idf(self, term: str) -> float:
+        """Return inverse document frequency for a preprocessed token."""
+        total_docs = len(self.docmap)
+        matching_docs = len(self.index.get(term, set()))
+        return math.log((total_docs + 1) / (matching_docs + 1))
+
     def load(self) -> None:
         """Load the index, docmap, and term frequencies from disk."""
         with open(Path("cache/index.pkl"), "rb") as f:
@@ -68,6 +75,17 @@ class InvertedIndex:
             pickle.dump(self.term_frequencies, f)
 
 
+def load_index() -> InvertedIndex:
+    """Load the index from disk, or exit with a helpful message."""
+    idx = InvertedIndex()
+    try:
+        idx.load()
+    except FileNotFoundError:
+        print("Error: search index not found. Run `build` first.", file=sys.stderr)
+        raise SystemExit(1) from None
+    return idx
+
+
 def build_command() -> None:
     """Build the inverted index and save it to disk."""
     idx = InvertedIndex()
@@ -78,13 +96,13 @@ def build_command() -> None:
 
 def tf_command(doc_id: int, term: str) -> None:
     """Print the term frequency of `term` in document `doc_id`."""
-    idx = InvertedIndex()
-    try:
-        idx.load()
-    except FileNotFoundError:
-        print("Error: search index not found. Run `build` first.", file=sys.stderr)
-        raise SystemExit(1) from None
-    print(idx.get_tf(doc_id, tokenize_term(term)))
+    print(load_index().get_tf(doc_id, tokenize_term(term)))
+
+
+def idf_command(term: str) -> None:
+    """Print the inverse document frequency of `term`."""
+    idf = load_index().get_idf(tokenize_term(term))
+    print(f"Inverse document frequency of '{term}': {idf:.2f}")
 
 
 def search_movies(query: str, limit: int = 5) -> list[dict]:
@@ -95,12 +113,7 @@ def search_movies(query: str, limit: int = 5) -> list[dict]:
     are in query-token order, ascending doc ID within a token.
     Exits with an error if the index hasn't been built.
     """
-    idx = InvertedIndex()
-    try:
-        idx.load()
-    except FileNotFoundError:
-        print("Error: search index not found. Run `build` first.", file=sys.stderr)
-        raise SystemExit(1) from None
+    idx = load_index()
     res: list[dict] = []
     seen: set[int] = set()
     for token in process_text(query):
