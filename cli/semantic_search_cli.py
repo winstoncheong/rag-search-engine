@@ -3,11 +3,14 @@ import argparse
 try:
     # Script mode (`uv run cli/semantic_search_cli.py ...`):
     # sys.path[0] is cli/, so `lib` == cli/lib. Canonical location.
-    from lib.semantic_search import verify_model
+    from lib.semantic_search import embed_text, verify_model
 except ImportError:
     # Module mode (`python -m cli.semantic_search_cli ...`):
     # sys.path[0] is the project root, so `cli.lib` is the package.
-    from cli.lib.semantic_search import verify_model  # type: ignore[no-redef]
+    from cli.lib.semantic_search import (  # type: ignore[no-redef]
+        embed_text,
+        verify_model,
+    )
 
 
 def main() -> None:
@@ -16,11 +19,19 @@ def main() -> None:
 
     subparsers.add_parser("verify", help="Verify the embedding model loads")
 
+    embed_parser = subparsers.add_parser(
+        "embed-text", help="Generate an embedding for a single text input"
+    )
+    embed_parser.add_argument("text", type=str, help="Text to embed")
+
     args = parser.parse_args()
 
     match args.command:
         case "verify":
             verify_model()
+
+        case "embed-text":
+            embed_text(args.text)
 
         case _:
             parser.print_help()
