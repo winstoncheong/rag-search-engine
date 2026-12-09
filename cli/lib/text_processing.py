@@ -61,3 +61,11 @@ def stem_tokens(tokens: list[str]) -> list[str]:
 def process_text(text: str) -> list[str]:
     """Run the full pipeline: normalize, split, drop stop words, stem."""
     return stem_tokens(remove_stopwords(tokenize(text)))
+
+
+def tokenize_term(term: str) -> str:
+    """Process a single search term; raise unless it yields exactly one token."""
+    tokens = process_text(term)
+    if len(tokens) != 1:
+        raise ValueError(f"Expected a single token, got {len(tokens)}: {term!r}")
+    return tokens[0]

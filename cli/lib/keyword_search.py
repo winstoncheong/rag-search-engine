@@ -2,39 +2,52 @@
 
 import pickle
 import sys
+from collections import Counter, defaultdict
 from pathlib import Path
 
 try:
     # Works both as `lib.keyword_search` (script mode: cli/ on sys.path)
     # and as `cli.lib.keyword_search` (module mode: root on sys.path).
     from .search_utils import load_movies
-    from .text_processing import process_text
+    from .text_processing import process_text, tokenize_term
 except ImportError:  # pragma: no cover
     from cli.lib.search_utils import load_movies  # type: ignore[no-redef]
-    from cli.lib.text_processing import process_text  # type: ignore[no-redef]
+    from cli.lib.text_processing import process_text, tokenize_term  # type: ignore[no-redef]
 
 
 class InvertedIndex:
     """Maps tokens to the document IDs containing them (and back)."""
 
     def __init__(self) -> None:
-        self.index: dict[str, set[int]] = {}
+        self.index: defaultdict[str, set[int]] = defaultdict(set)
         self.docmap: dict[int, dict] = {}
+        self.term_frequencies: defaultdict[int, Counter[str]] = defaultdict(Counter)
 
     def __add_document(self, doc_id: int, text: str) -> None:
-        for token in process_text(text):
-            self.index.setdefault(token, set()).add(doc_id)
+        tokens = process_text(text)
+        for token in tokens:
+            self.index[token].add(doc_id)
+            self.term_frequencies[doc_id][token] += 1
 
     def get_documents(self, term: str) -> list[int]:
         """Return sorted doc IDs containing the preprocessed token `term`."""
         return sorted(self.index.get(term, set()))
 
+    def get_tf(self, doc_id: int, term: str) -> int:
+        """Return how many times the preprocessed token appears in the doc."""
+        counter = self.term_frequencies.get(doc_id)
+        if counter is None:
+            return 0
+        return counter.get(term, 0)
+
     def load(self) -> None:
-        """Load the index and docmap from disk. Raises if files don't exist."""
+        """Load the index, docmap, and term frequencies from disk."""
         with open(Path("cache/index.pkl"), "rb") as f:
             self.index = pickle.load(f)
         with open(Path("cache/docmap.pkl"), "rb") as f:
             self.docmap = pickle.load(f)
+        with open(Path("cache/term_frequencies.pkl"), "rb") as f:
+            self.term_frequencies = pickle.load(f)
 
     def build(self) -> None:
         """Index every movie's title + description, keyed by movie id."""
@@ -44,13 +57,15 @@ class InvertedIndex:
             self.__add_document(doc_id, f"{movie['title']} {movie['description']}")
 
     def save(self) -> None:
-        """Pickle the index and docmap into cache/ (creating it if needed)."""
+        """Pickle the index, docmap, and term frequencies into cache/."""
         cache_dir = Path("cache")
         cache_dir.mkdir(exist_ok=True)
         with open(cache_dir / "index.pkl", "wb") as f:
             pickle.dump(self.index, f)
         with open(cache_dir / "docmap.pkl", "wb") as f:
             pickle.dump(self.docmap, f)
+        with open(cache_dir / "term_frequencies.pkl", "wb") as f:
+            pickle.dump(self.term_frequencies, f)
 
 
 def build_command() -> None:
@@ -59,6 +74,17 @@ def build_command() -> None:
     idx.build()
     idx.save()
     print(f"Indexed {len(idx.docmap)} documents")
+
+
+def tf_command(doc_id: int, term: str) -> None:
+    """Print the term frequency of `term` in document `doc_id`."""
+    idx = InvertedIndex()
+    try:
+        idx.load()
+    except FileNotFoundError:
+        print("Error: search index not found. Run `build` first.", file=sys.stderr)
+        raise SystemExit(1) from None
+    print(idx.get_tf(doc_id, tokenize_term(term)))
 
 
 def search_movies(query: str, limit: int = 5) -> list[dict]:
