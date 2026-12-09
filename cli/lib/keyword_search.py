@@ -47,6 +47,16 @@ class InvertedIndex:
         matching_docs = len(self.index.get(term, set()))
         return math.log((total_docs + 1) / (matching_docs + 1))
 
+    def get_bm25_idf(self, term: str) -> float:
+        """Return the BM25 inverse document frequency for a token.
+
+        log((N - df + 0.5) / (df + 0.5) + 1) — smoothed so rare terms
+        stay bounded and the score is always positive.
+        """
+        n = len(self.docmap)
+        df = len(self.index.get(term, set()))
+        return math.log((n - df + 0.5) / (df + 0.5) + 1)
+
     def get_tfidf(self, doc_id: int, term: str) -> float:
         """Return the TF-IDF score of a preprocessed token in a document."""
         return self.get_tf(doc_id, term) * self.get_idf(term)
@@ -107,6 +117,11 @@ def idf_command(term: str) -> None:
     """Print the inverse document frequency of `term`."""
     idf = load_index().get_idf(tokenize_term(term))
     print(f"Inverse document frequency of '{term}': {idf:.2f}")
+
+
+def bm25_idf_command(term: str) -> float:
+    """Return the BM25 IDF of `term` (caller formats/prints it)."""
+    return load_index().get_bm25_idf(tokenize_term(term))
 
 
 def tfidf_command(doc_id: int, term: str) -> None:
