@@ -3,11 +3,17 @@ import argparse
 try:
     # Script mode (`uv run cli/semantic_search_cli.py ...`):
     # sys.path[0] is cli/, so `lib` == cli/lib. Canonical location.
-    from lib.semantic_search import embed_text, verify_embeddings, verify_model
+    from lib.semantic_search import (
+        embed_query_text,
+        embed_text,
+        verify_embeddings,
+        verify_model,
+    )
 except ImportError:
     # Module mode (`python -m cli.semantic_search_cli ...`):
     # sys.path[0] is the project root, so `cli.lib` is the package.
     from cli.lib.semantic_search import (  # type: ignore[no-redef]
+        embed_query_text,
         embed_text,
         verify_embeddings,
         verify_model,
@@ -28,6 +34,11 @@ def main() -> None:
     )
     embed_parser.add_argument("text", type=str, help="Text to embed")
 
+    query_parser = subparsers.add_parser(
+        "embed-query", help="Generate an embedding for a search query"
+    )
+    query_parser.add_argument("query", type=str, help="Search query to embed")
+
     args = parser.parse_args()
 
     match args.command:
@@ -39,6 +50,9 @@ def main() -> None:
 
         case "embed-text":
             embed_text(args.text)
+
+        case "embed-query":
+            embed_query_text(args.query)
 
         case _:
             parser.print_help()

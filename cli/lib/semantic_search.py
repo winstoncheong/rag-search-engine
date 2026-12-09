@@ -67,6 +67,15 @@ def embed_text(text: str) -> None:
     print(f"Dimensions: {embedding.shape[0]}")
 
 
+def embed_query_text(query: str) -> None:
+    """Embed a search query and print its details."""
+    search = SemanticSearch()
+    embedding = search.generate_embedding(query)
+    print(f"Query: {query}")
+    print(f"First 3 dimensions: {embedding[:3]}")
+    print(f"Shape: {embedding.shape}")
+
+
 def verify_embeddings() -> None:
     """Build or load the movie embeddings and print their shape."""
     search = SemanticSearch()
