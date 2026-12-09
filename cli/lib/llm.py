@@ -5,6 +5,8 @@ falls back to OpenRouter's free router when no Go key is configured.
 """
 
 import os
+import sys
+import time
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -90,6 +92,63 @@ User query: "{query}"
 def correct_spelling(client: OpenAI, query: str) -> str:
     """Return the query with high-confidence typos fixed."""
     return complete_user_prompt(client, SPELL_PROMPT.format(query=query)).strip()
+
+
+def complete_system_prompt(client: OpenAI, prompt: str) -> str:
+    """Send one system prompt (used for re-ranking) and return the reply."""
+    if _is_go_backend(client):
+        response = client.responses.create(
+            model=_chat_model(client),
+            input=prompt,
+        )
+        return _responses_text(response) or ""
+    response = client.chat.completions.create(
+        model=_chat_model(client),
+        messages=[{"role": "system", "content": prompt}],
+    )
+    return response.choices[0].message.content or ""
+
+
+RERANK_PROMPT = """Rate how well this movie matches the search query.
+
+Query: "{query}"
+Movie: {title} - {document}
+
+Consider:
+- Direct relevance to query
+- User intent (what they're looking for)
+- Content appropriateness
+
+Rate 0-10 (10 = perfect match).
+Output ONLY the number in your response, no other text or explanation.
+
+Score:"""
+
+
+def score_document(client: OpenAI, query: str, doc: dict, retries: int = 3) -> float:
+    """Ask the LLM for a 0-10 relevance score, retrying malformed replies."""
+    prompt = RERANK_PROMPT.format(
+        query=query, title=doc.get("title", ""), document=doc.get("document", "")
+    )
+    for _ in range(retries):
+        try:
+            return float(complete_system_prompt(client, prompt).strip())
+        except (ValueError, TypeError):
+            continue
+    return 0.0
+
+
+def rerank_individual(
+    client: OpenAI, query: str, docs: list[dict]
+) -> list[tuple[dict, float]]:
+    """Score each document with the LLM; return (doc, score) sorted desc."""
+    scored: list[tuple[dict, float]] = []
+    for i, doc in enumerate(docs, start=1):
+        print(f"Scoring document {i}/{len(docs)}...", file=sys.stderr)
+        scored.append((doc, score_document(client, query, doc)))
+        time.sleep(3)
+    scored.sort(key=lambda item: item[1], reverse=True)
+    return scored
 
 
 REWRITE_PROMPT = """Rewrite the user-provided movie search query below to be more specific and searchable.
