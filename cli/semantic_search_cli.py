@@ -5,8 +5,10 @@ try:
     # sys.path[0] is cli/, so `lib` == cli/lib. Canonical location.
     from lib.semantic_search import (
         chunk_text,
+        embed_chunks,
         embed_query_text,
         embed_text,
+        search_chunked,
         semantic_chunk_text,
         semantic_search,
         verify_embeddings,
@@ -17,8 +19,10 @@ except ImportError:
     # sys.path[0] is the project root, so `cli.lib` is the package.
     from cli.lib.semantic_search import (  # type: ignore[no-redef]
         chunk_text,
+        embed_chunks,
         embed_query_text,
         embed_text,
+        search_chunked,
         semantic_chunk_text,
         semantic_search,
         verify_embeddings,
@@ -34,6 +38,8 @@ def main() -> None:
     subparsers.add_parser(
         "verify-embeddings", help="Build or load the movie embeddings"
     )
+
+    subparsers.add_parser("embed-chunks", help="Build or load the chunk embeddings")
 
     embed_parser = subparsers.add_parser(
         "embed-text", help="Generate an embedding for a single text input"
@@ -62,6 +68,14 @@ def main() -> None:
         "--overlap", type=int, default=0, help="Words shared between chunks"
     )
 
+    chunked_parser = subparsers.add_parser(
+        "search-chunked", help="Search movies by chunked meaning"
+    )
+    chunked_parser.add_argument("query", type=str, help="Search query")
+    chunked_parser.add_argument(
+        "--limit", type=int, default=5, help="Maximum number of results"
+    )
+
     semantic_parser = subparsers.add_parser(
         "semantic-chunk", help="Split text into sentence chunks"
     )
@@ -82,6 +96,9 @@ def main() -> None:
         case "verify-embeddings":
             verify_embeddings()
 
+        case "embed-chunks":
+            embed_chunks()
+
         case "embed-text":
             embed_text(args.text)
 
@@ -90,6 +107,9 @@ def main() -> None:
 
         case "search":
             semantic_search(args.query, args.limit)
+
+        case "search-chunked":
+            search_chunked(args.query, args.limit)
 
         case "chunk":
             chunks = chunk_text(args.text, args.chunk_size, args.overlap)
