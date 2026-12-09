@@ -298,9 +298,7 @@ class ChunkedSemanticSearch(SemanticSearch):
         norms = np.linalg.norm(self.chunk_embeddings, axis=1)
         query_norm = float(np.linalg.norm(query_embedding))
         with np.errstate(invalid="ignore", divide="ignore"):
-            sims = (self.chunk_embeddings @ query_embedding) / (
-                norms * query_norm
-            )
+            sims = (self.chunk_embeddings @ query_embedding) / (norms * query_norm)
         sims = np.nan_to_num(sims, nan=0.0, posinf=0.0, neginf=0.0)
         chunk_scores: list[dict] = []
         for i, meta in enumerate(self.chunk_metadata):

@@ -1,28 +1,78 @@
-"""LLM access via OpenRouter for query enhancement and re-ranking."""
+"""LLM access for query enhancement and re-ranking.
+
+Primary backend is the OpenCode Go subscription (fast, generous limits);
+falls back to OpenRouter's free router when no Go key is configured.
+"""
 
 import os
+from pathlib import Path
 
 from dotenv import load_dotenv
 from openai import OpenAI
 
+GLOBAL_KEYS_PATH = Path.home() / ".config" / "api-keys.env"
+
+GO_BASE_URL = "https://opencode.ai/inference/go/openai/v1"
+GO_MODEL = "muse-spark-1.3-contributor"
+GO_SESSION = "rag-search-engine"
+
+OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
+OPENROUTER_MODEL = "openrouter/free"
+
 
 def get_llm_client() -> OpenAI:
-    """Create an OpenAI client pointed at OpenRouter."""
+    """Create an LLM client, preferring OpenCode Go over OpenRouter."""
     load_dotenv()
+    if GLOBAL_KEYS_PATH.exists():
+        load_dotenv(GLOBAL_KEYS_PATH)
+    go_key = os.environ.get("OPENCODE_GO_API_KEY")
+    if go_key:
+        return OpenAI(
+            base_url=GO_BASE_URL,
+            api_key=go_key,
+            timeout=120.0,
+            default_headers={"x-opencode-session": GO_SESSION},
+        )
     api_key = os.environ.get("OPENROUTER_API_KEY")
     if not api_key:
         raise RuntimeError("OPENROUTER_API_KEY environment variable not set")
     return OpenAI(
-        base_url="https://openrouter.ai/api/v1",
+        base_url=OPENROUTER_BASE_URL,
         api_key=api_key,
         timeout=120.0,
     )
 
 
+def _is_go_backend(client: OpenAI) -> bool:
+    return "opencode.ai" in str(client.base_url)
+
+
+def _chat_model(client: OpenAI) -> str:
+    return GO_MODEL if _is_go_backend(client) else OPENROUTER_MODEL
+
+
+def _responses_text(response: object) -> str:
+    """Extract concatenated output_text from a Responses API result."""
+    chunks: list[str] = []
+    output = getattr(response, "output", None) or []
+    for item in output:
+        if getattr(item, "type", None) == "message":
+            for content in getattr(item, "content", None) or []:
+                if getattr(content, "type", None) == "output_text":
+                    chunks.append(getattr(content, "text", ""))
+    return "".join(chunks)
+
+
 def complete_user_prompt(client: OpenAI, prompt: str) -> str:
-    """Send one user message and return the model's text reply."""
+    """Send one user prompt and return the model's text reply."""
+    if _is_go_backend(client):
+        response = client.responses.create(
+            model=_chat_model(client),
+            input=prompt,
+        )
+        return _responses_text(response) or ""
     response = client.chat.completions.create(
-        model="openrouter/free",
+        model=_chat_model(client),
         messages=[{"role": "user", "content": prompt}],
     )
     return response.choices[0].message.content or ""
@@ -66,3 +116,23 @@ User query: "{query}"
 def rewrite_query(client: OpenAI, query: str) -> str:
     """Rewrite a vague query into a specific, searchable one."""
     return complete_user_prompt(client, REWRITE_PROMPT.format(query=query)).strip()
+
+
+EXPAND_PROMPT = """Expand the user-provided movie search query below with related terms.
+
+Add synonyms and related concepts that might appear in movie descriptions.
+Keep expansions relevant and focused.
+Output only the additional terms; they will be appended to the original query.
+
+Examples:
+- "scary bear movie" -> "scary horror grizzly bear movie terrifying film"
+- "action movie with bear" -> "action thriller bear chase fight adventure"
+- "comedy with bear" -> "comedy funny bear humor lighthearted"
+
+User query: "{query}"
+"""
+
+
+def expand_query(client: OpenAI, query: str) -> str:
+    """Return additional related terms to append to the query."""
+    return complete_user_prompt(client, EXPAND_PROMPT.format(query=query)).strip()
