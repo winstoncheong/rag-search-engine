@@ -6,6 +6,7 @@ try:
     from lib.semantic_search import (
         embed_query_text,
         embed_text,
+        semantic_search,
         verify_embeddings,
         verify_model,
     )
@@ -15,6 +16,7 @@ except ImportError:
     from cli.lib.semantic_search import (  # type: ignore[no-redef]
         embed_query_text,
         embed_text,
+        semantic_search,
         verify_embeddings,
         verify_model,
     )
@@ -39,6 +41,12 @@ def main() -> None:
     )
     query_parser.add_argument("query", type=str, help="Search query to embed")
 
+    search_parser = subparsers.add_parser("search", help="Search movies by meaning")
+    search_parser.add_argument("query", type=str, help="Search query")
+    search_parser.add_argument(
+        "--limit", type=int, default=5, help="Maximum number of results"
+    )
+
     args = parser.parse_args()
 
     match args.command:
@@ -53,6 +61,9 @@ def main() -> None:
 
         case "embed-query":
             embed_query_text(args.query)
+
+        case "search":
+            semantic_search(args.query, args.limit)
 
         case _:
             parser.print_help()

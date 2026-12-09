@@ -14,6 +14,17 @@ DEFAULT_MODEL_NAME = "all-MiniLM-L6-v2"
 EMBEDDINGS_PATH = Path("cache/movie_embeddings.npy")
 
 
+def cosine_similarity(vec1: np.ndarray, vec2: np.ndarray) -> float:
+    dot_product = np.dot(vec1, vec2)
+    norm1 = np.linalg.norm(vec1)
+    norm2 = np.linalg.norm(vec2)
+
+    if norm1 == 0 or norm2 == 0:
+        return 0.0
+
+    return dot_product / (norm1 * norm2)
+
+
 class SemanticSearch:
     """Wraps a sentence-transformers model for text embeddings."""
 
@@ -50,6 +61,21 @@ class SemanticSearch:
                 return embeddings
         return self.build_embeddings(documents)
 
+    def search(self, query: str, limit: int) -> list[dict]:
+        """Rank documents by cosine similarity to the query embedding."""
+        if self.embeddings is None or self.documents is None:
+            raise ValueError("No embeddings loaded. Call `load_or_create_embeddings` first.")
+        query_embedding = self.generate_embedding(query)
+        scored: list[tuple[float, dict]] = []
+        for i, doc_embedding in enumerate(self.embeddings):
+            score = cosine_similarity(query_embedding, doc_embedding)
+            scored.append((score, self.documents[i]))
+        scored.sort(key=lambda item: item[0], reverse=True)
+        return [
+            {"score": score, "title": doc["title"], "description": doc["description"]}
+            for score, doc in scored[:limit]
+        ]
+
 
 def verify_model() -> None:
     """Load the default embedding model and print its details."""
@@ -85,3 +111,14 @@ def verify_embeddings() -> None:
     print(
         f"Embeddings shape: {embeddings.shape[0]} vectors in {embeddings.shape[1]} dimensions"
     )
+
+
+def semantic_search(query: str, limit: int) -> None:
+    """Run semantic search for `query` and print the top `limit` results."""
+    search = SemanticSearch()
+    documents = load_movies()
+    search.load_or_create_embeddings(documents)
+    results = search.search(query, limit)
+    for i, doc in enumerate(results, start=1):
+        print(f"{i}. {doc['title']} (score: {doc['score']:.4f})")
+        print(f"  {doc['description'][:100]}...")
